@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lector</title>
+    <link rel="icon" type="image/svg+xml" href='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="50%25" y="50%25" dominant-baseline="central" text-anchor="middle" font-size="44">🔊</text></svg>'>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #eef3f8;
+            --surface: #ffffff;
+            --surface-2: #f8fafc;
+            --surface-3: #e2e8f0;
+            --text: #243447;
+            --muted: #5b6b7d;
+            --primary: #1d4ed8;
+            --primary-2: #dbeafe;
+            --border: #cbd5e1;
+            --danger: #b91c1c;
+            --shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+        }
+
+        body.dark {
+            color-scheme: dark;
+            --bg: #0f172a;
+            --surface: #111827;
+            --surface-2: #1f2937;
+            --surface-3: #334155;
+            --text: #e5eef8;
+            --muted: #9aa9bd;
+            --primary: #93c5fd;
+            --primary-2: rgba(147, 197, 253, 0.18);
+            --border: #334155;
+            --danger: #fca5a5;
+            --shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 28px 18px;
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            background:
+                radial-gradient(circle at top left, rgba(59, 130, 246, 0.16), transparent 28%),
+                linear-gradient(180deg, var(--bg), var(--bg));
+            color: var(--text);
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        .app {
+            width: min(1240px, 100%);
+            margin: 0 auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            padding: 24px 28px 18px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(180deg, var(--surface), var(--surface-2));
+        }
+
+        .header-copy h1 {
+            margin: 0 0 8px;
+            font-size: 29px;
+            color: var(--primary);
+        }
+
+        .header-copy p {
+            margin: 0;
+            color: var(--muted);
+            max-width: 760px;
+            line-height: 1.5;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .icon-button,
+        .button {
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.15s ease, opacity 0.2s ease, background-color 0.2s ease;
+        }
+
+        .icon-button {
+            width: 46px;
+            height: 46px;
+            font-size: 20px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .button {
+            padding: 12px 16px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .button.primary {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: transparent;
+        }
+
+        .button.danger {
+            color: var(--danger);
+        }
+
+        .button:hover,
+        .icon-button:hover {
+            opacity: 0.94;
+            transform: translateY(-1px);
+        }
+
+        .tabs-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface-2);
+            overflow-x: auto;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--muted);
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .tab.active {
+            background: var(--primary-2);
+            color: var(--primary);
+            border-color: rgba(59, 130, 246, 0.3);
+        }
+
+        .tab-close {
+            width: 20px;
+            height: 20px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+            padding: 0;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1.6fr) minmax(320px, 0.9fr);
+            min-height: 78vh;
+        }
+
+        .editor-panel,
+        .settings-panel {
+            padding: 24px;
+        }
+
+        .editor-panel {
+            border-right: 1px solid var(--border);
+        }
+
+        .drop-zone {
+            display: grid;
+            gap: 12px;
+            padding: 20px;
+            border: 2px dashed var(--border);
+            border-radius: 18px;
+            background: var(--surface-2);
+            color: var(--muted);
+            margin-bottom: 16px;
+            transition: all 0.2s ease;
+        }
+
+        .drop-zone.dragover {
+            border-color: var(--primary);
+            background: var(--primary-2);
+            color: var(--primary);
+        }
+
+        .drop-zone strong {
+            color: var(--text);
+            font-size: 16px;
+        }
+
+        .editor-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 18px;
+        }
+
+        .panel-card {
+            border: 1px solid var(--border);
+            background: var(--surface);
+            border-radius: 18px;
+            overflow: hidden;
+        }
+
+        .panel-card header {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface-2);
+            font-weight: 700;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 380px;
+            border: none;
+            padding: 18px;
+            resize: vertical;
+            background: transparent;
+            color: var(--text);
+            outline: none;
+            font: 14px/1.6 "Cascadia Code", "Consolas", monospace;
+        }
+
+        #renderedOutput {
+            min-height: 380px;
+            padding: 18px;
+            line-height: 1.8;
+            overflow-wrap: anywhere;
+        }
+
+        #renderedOutput code,
+        #renderedOutput pre {
+            background: var(--surface-2);
+            border-radius: 8px;
+            padding: 3px 6px;
+            color: #e11d48;
+        }
+
+        #renderedOutput img {
+            display: none !important;
+        }
+
+        .controls,
+        .queue-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .settings-panel {
+            display: grid;
+            gap: 18px;
+            background: linear-gradient(180deg, var(--surface), var(--surface-2));
+        }
+
+        .settings-card {
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--surface);
+            padding: 18px;
+        }
+
+        .settings-card h2,
+        .settings-card h3 {
+            margin: 0 0 14px;
+            font-size: 17px;
+        }
+
+        .form-grid {
+            display: grid;
+            gap: 14px;
+        }
+
+        .field {
+            display: grid;
+            gap: 8px;
+        }
+
+        .field label {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+        }
+
+        .field select,
+        .field input[type="range"],
+        .field input[type="text"] {
+            width: 100%;
+        }
+
+        .field select,
+        .field input[type="text"] {
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface-2);
+            color: var(--text);
+            padding: 11px 12px;
+            outline: none;
+        }
+
+        .range-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .range-value {
+            min-width: 44px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            color: var(--muted);
+        }
+
+        .status,
+        .queue-list,
+        .file-list {
+            font-size: 14px;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .queue-list span,
+        .file-list span {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            margin: 0 8px 8px 0;
+            background: var(--surface-2);
+            border-radius: 999px;
+            border: 1px solid var(--border);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @media (max-width: 1040px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+
+            .editor-panel {
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+        }
+
+        @media (max-width: 720px) {
+            body {
+                padding: 12px;
+            }
+
+            .header {
+                padding: 18px;
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .editor-panel,
+            .settings-panel {
+                padding: 18px;
+            }
+
+            .editor-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="header">
+        <div class="header-copy">
+            <h1>Lector Inteligente Multiformato</h1>
+            <p>Gestiona varias pestañas de lectura, importa archivos de texto, PDF y EPUB, y controla la voz con idioma, locutor, tono, velocidad y volumen desde un panel interactivo.</p>
+        </div>
+        <div class="header-actions">
+            <button id="themeToggle" class="icon-button" type="button" aria-label="Activar modo oscuro" title="Modo oscuro">🌙</button>
+        </div>
+    </div>
+
+    <div class="tabs-bar">
+        <div id="tabs" class="tabs"></div>
+        <button id="addTabButton" class="button" type="button">Nueva pestaña</button>
+    </div>
+
+    <div class="workspace">
+        <section class="editor-panel">
+            <div id="dropZone" class="drop-zone">
+                <strong>Importar archivos</strong>
+                <span>Arrastra aquí archivos `.md`, `.txt`, `.pdf` o `.epub`, o usa el selector.</span>
+                <div class="controls">
+                    <input id="fileInput" type="file" accept=".md,.markdown,.txt,.pdf,.epub" multiple class="hidden">
+                    <button id="importButton" class="button" type="button">Seleccionar archivos</button>
+                    <button id="processButton" class="button primary" type="button">Procesar pestaña actual</button>
+                    <button id="readCurrentButton" class="button primary" type="button">Leer pestaña actual</button>
+                    <button id="resumeReadingButton" class="button" type="button">Continuar lectura</button>
+                    <button id="readQueueButton" class="button" type="button">Leer todas las pestañas</button>
+                    <button id="stopReadingButton" class="button danger" type="button">Detener lectura</button>
+                </div>
+                <div id="importedFiles" class="file-list"></div>
+            </div>
+
+            <div class="editor-grid">
+                <article class="panel-card">
+                    <header>Editor</header>
+                    <textarea id="inputText" placeholder="# Escribe o carga un documento&#10;&#10;Puedes tener varias pestañas y leerlas en orden."></textarea>
+                </article>
+                <article class="panel-card">
+                    <header>Vista preparada para lectura</header>
+                    <div id="renderedOutput"></div>
+                </article>
+            </div>
+
+            <div class="controls">
+                <button id="clearCurrentButton" class="button" type="button">Limpiar pestaña actual</button>
+                <button id="renameTabButton" class="button" type="button">Renombrar pestaña</button>
+            </div>
+        </section>
+
+        <aside class="settings-panel">
+            <section class="settings-card">
+                <h2>Configuración de voz</h2>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="languageSelect">Idioma</label>
+                        <select id="languageSelect"></select>
+                    </div>
+                    <div class="field">
+                        <label for="voiceSelect">Voz</label>
+                        <select id="voiceSelect"></select>
+                    </div>
+                    <div class="field">
+                        <label for="rateRange">Velocidad</label>
+                        <div class="range-row">
+                            <input id="rateRange" type="range" min="0.5" max="2" step="0.1" value="1">
+                            <span id="rateValue" class="range-value">1.0</span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="pitchRange">Tono</label>
+                        <div class="range-row">
+                            <input id="pitchRange" type="range" min="0" max="2" step="0.1" value="1">
+                            <span id="pitchValue" class="range-value">1.0</span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="volumeRange">Volumen</label>
+                        <div class="range-row">
+                            <input id="volumeRange" type="range" min="0" max="1" step="0.1" value="1">
+                            <span id="volumeValue" class="range-value">1.0</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <h3>Orden de lectura</h3>
+                <div class="queue-controls">
+                    <button id="queueCurrentButton" class="button" type="button">Agregar pestaña actual</button>
+                    <button id="queueAllButton" class="button" type="button">Cargar todas</button>
+                    <button id="clearQueueButton" class="button danger" type="button">Vaciar cola</button>
+                </div>
+                <div id="queueList" class="queue-list"></div>
+            </section>
+
+            <section class="settings-card">
+                <h3>Estado</h3>
+                <div id="status" class="status">Listo.</div>
+                <div id="progressStatus" class="status"></div>
+            </section>
+        </aside>
+    </div>
+</div>
+
+<script type="module">
+    marked.setOptions({
+        breaks: true,
+        gfm: true
+    });
+
+    const body = document.body;
+    const themeToggle = document.getElementById("themeToggle");
+    const tabsEl = document.getElementById("tabs");
+    const inputText = document.getElementById("inputText");
+    const renderedOutput = document.getElementById("renderedOutput");
+    const statusEl = document.getElementById("status");
+    const progressStatusEl = document.getElementById("progressStatus");
+    const importedFilesEl = document.getElementById("importedFiles");
+    const queueListEl = document.getElementById("queueList");
+    const fileInput = document.getElementById("fileInput");
+    const dropZone = document.getElementById("dropZone");
+    const languageSelect = document.getElementById("languageSelect");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const rateRange = document.getElementById("rateRange");
+    const pitchRange = document.getElementById("pitchRange");
+    const volumeRange = document.getElementById("volumeRange");
+    const rateValue = document.getElementById("rateValue");
+    const pitchValue = document.getElementById("pitchValue");
+    const volumeValue = document.getElementById("volumeValue");
+
+    const savedTheme = localStorage.getItem("lector-theme");
+    const preferredDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+    let tabCounter = 0;
+    let activeTabId = null;
+    let utterance = null;
+    let isQueueReading = false;
+    let queue = [];
+    let importedFiles = [];
+    let voices = [];
+    let pdfjsLibPromise = null;
+    let epubLoaderPromise = null;
+    let currentReadSession = 0;
+    const STORAGE_KEY = "lector-app-state-v2";
+
+    const tabs = [];
+    const settings = {
+        language: "es-ES",
+        voiceURI: "",
+        rate: 1,
+        pitch: 1,
+        volume: 1
+    };
+
+    applyTheme(savedTheme || (preferredDark ? "dark" : "light"));
+    bindEvents();
+    restoreAppState();
+    refreshVoices();
+    window.speechSynthesis.onvoiceschanged = refreshVoices;
+    updateRangeValues();
+    renderImportedFiles();
+    updateQueueUI();
+    renderTabs();
+    syncEditorFromTab();
+    updateProgressStatus();
+
+    function bindEvents() {
+        themeToggle.addEventListener("click", toggleTheme);
+        document.getElementById("addTabButton").addEventListener("click", () => createTab());
+        document.getElementById("importButton").addEventListener("click", () => fileInput.click());
+        document.getElementById("processButton").addEventListener("click", processActiveTab);
+        document.getElementById("readCurrentButton").addEventListener("click", readCurrentTab);
+        document.getElementById("resumeReadingButton").addEventListener("click", resumeCurrentTab);
+        document.getElementById("readQueueButton").addEventListener("click", readAllTabs);
+        document.getElementById("stopReadingButton").addEventListener("click", stopReading);
+        document.getElementById("clearCurrentButton").addEventListener("click", clearCurrentTab);
+        document.getElementById("renameTabButton").addEventListener("click", renameCurrentTab);
+        document.getElementById("queueCurrentButton").addEventListener("click", addCurrentTabToQueue);
+        document.getElementById("queueAllButton").addEventListener("click", loadAllTabsIntoQueue);
+        document.getElementById("clearQueueButton").addEventListener("click", clearQueue);
+
+        inputText.addEventListener("input", () => {
+            const tab = getActiveTab();
+            if (!tab) {
+                return;
+            }
+            tab.rawContent = inputText.value;
+            tab.renderedHtml = "";
+            renderPreview("");
+            saveAppState();
+            updateProgressStatus();
+        });
+
+        fileInput.addEventListener("change", async (event) => {
+            const files = Array.from(event.target.files || []);
+            if (files.length) {
+                await importFiles(files);
+            }
+            fileInput.value = "";
+        });
+
+        dropZone.addEventListener("dragover", (event) => {
+            event.preventDefault();
+            dropZone.classList.add("dragover");
+        });
+
+        dropZone.addEventListener("dragleave", () => {
+            dropZone.classList.remove("dragover");
+        });
+
+        dropZone.addEventListener("drop", async (event) => {
+            event.preventDefault();
+            dropZone.classList.remove("dragover");
+            const files = Array.from(event.dataTransfer.files || []);
+            if (files.length) {
+                await importFiles(files);
+            }
+        });
+
+        languageSelect.addEventListener("change", () => {
+            settings.language = languageSelect.value;
+            populateVoiceOptions();
+            persistVoiceSettings();
+        });
+
+        voiceSelect.addEventListener("change", () => {
+            settings.voiceURI = voiceSelect.value;
+            persistVoiceSettings();
+        });
+
+        rateRange.addEventListener("input", () => {
+            settings.rate = Number(rateRange.value);
+            updateRangeValues();
+            persistVoiceSettings();
+        });
+
+        pitchRange.addEventListener("input", () => {
+            settings.pitch = Number(pitchRange.value);
+            updateRangeValues();
+            persistVoiceSettings();
+        });
+
+        volumeRange.addEventListener("input", () => {
+            settings.volume = Number(volumeRange.value);
+            updateRangeValues();
+            persistVoiceSettings();
+        });
+    }
+
+    function applyTheme(theme) {
+        const dark = theme === "dark";
+        body.classList.toggle("dark", dark);
+        themeToggle.textContent = dark ? "☀" : "🌙";
+        themeToggle.title = dark ? "Modo claro" : "Modo oscuro";
+        themeToggle.setAttribute("aria-label", dark ? "Activar modo claro" : "Activar modo oscuro");
+        localStorage.setItem("lector-theme", theme);
+    }
+
+    function toggleTheme() {
+        applyTheme(body.classList.contains("dark") ? "light" : "dark");
+    }
+
+    function setStatus(message) {
+        statusEl.textContent = message;
+    }
+
+    function createTab(name = "") {
+        tabCounter += 1;
+        const id = `tab-${Date.now()}-${tabCounter}`;
+        tabs.push({
+            id,
+            name: name || `Pestaña ${tabCounter}`,
+            rawContent: "",
+            renderedHtml: "",
+            progress: createEmptyProgress()
+        });
+        activeTabId = id;
+        renderTabs();
+        syncEditorFromTab();
+        saveAppState();
+        setStatus("Pestaña creada.");
+    }
+
+    function closeTab(id) {
+        if (tabs.length === 1) {
+            clearCurrentTab();
+            return;
+        }
+
+        const index = tabs.findIndex((tab) => tab.id === id);
+        if (index === -1) {
+            return;
+        }
+
+        tabs.splice(index, 1);
+        queue = queue.filter((tabId) => tabId !== id);
+        if (activeTabId === id) {
+            activeTabId = tabs[Math.max(0, index - 1)].id;
+        }
+        renderTabs();
+        syncEditorFromTab();
+        updateQueueUI();
+        saveAppState();
+        setStatus("Pestaña cerrada.");
+    }
+
+    function renderTabs() {
+        tabsEl.innerHTML = "";
+        for (const tab of tabs) {
+            const tabButton = document.createElement("div");
+            tabButton.className = `tab${tab.id === activeTabId ? " active" : ""}`;
+            tabButton.innerHTML = `
+                <span>${escapeHtml(tab.name)}</span>
+                <button class="tab-close" type="button" aria-label="Cerrar pestaña">×</button>
+            `;
+            tabButton.addEventListener("click", (event) => {
+                if (event.target.classList.contains("tab-close")) {
+                    closeTab(tab.id);
+                    return;
+                }
+                activeTabId = tab.id;
+                renderTabs();
+                syncEditorFromTab();
+                saveAppState();
+            });
+            tabsEl.appendChild(tabButton);
+        }
+    }
+
+    function getActiveTab() {
+        return tabs.find((tab) => tab.id === activeTabId) || null;
+    }
+
+    function syncEditorFromTab() {
+        const tab = getActiveTab();
+        if (!tab) {
+            inputText.value = "";
+            renderPreview("");
+            return;
+        }
+        inputText.value = tab.rawContent;
+        if (tab.renderedHtml) {
+            renderPreview(tab.renderedHtml);
+        } else {
+            renderPreview("");
+        }
+        updateProgressStatus();
+    }
+
+    function processActiveTab() {
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+
+        tab.rawContent = inputText.value;
+        const html = marked.parse(tab.rawContent || "");
+        tab.renderedHtml = sanitizeRenderedHtml(html);
+        if (!tab.progress) {
+            tab.progress = createEmptyProgress();
+        }
+        tab.progress.totalChars = extractPlainTextFromHtml(tab.renderedHtml).length;
+        renderPreview(tab.renderedHtml);
+        saveAppState();
+        updateProgressStatus();
+        setStatus(`"${tab.name}" quedó lista para lectura.`);
+    }
+
+    function renderPreview(html) {
+        renderedOutput.innerHTML = html;
+        const links = renderedOutput.querySelectorAll("a");
+        for (const link of links) {
+            link.removeAttribute("href");
+            link.style.color = "var(--primary)";
+            link.style.textDecoration = "underline";
+        }
+    }
+
+    function sanitizeRenderedHtml(html) {
+        return html.replace(/<img[\s\S]*?>/gi, "");
+    }
+
+    function clearCurrentTab() {
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+        tab.rawContent = "";
+        tab.renderedHtml = "";
+        tab.progress = createEmptyProgress();
+        inputText.value = "";
+        renderPreview("");
+        saveAppState();
+        updateProgressStatus();
+        setStatus(`"${tab.name}" fue limpiada.`);
+    }
+
+    function renameCurrentTab() {
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+        const nextName = window.prompt("Nuevo nombre de la pestaña:", tab.name);
+        if (!nextName || !nextName.trim()) {
+            return;
+        }
+        tab.name = nextName.trim();
+        renderTabs();
+        saveAppState();
+        setStatus("Pestaña renombrada.");
+    }
+
+    async function readCurrentTab() {
+        stopReading(false);
+        processActiveTab();
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+        tab.progress = createEmptyProgress(tab.progress.totalChars);
+        saveAppState();
+        updateProgressStatus();
+        await speakTab(tab, 0);
+    }
+
+    async function resumeCurrentTab() {
+        stopReading(false);
+        processActiveTab();
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+        const startAt = Math.max(0, Number(tab.progress?.nextCharIndex || 0));
+        await speakTab(tab, startAt);
+    }
+
+    async function readAllTabs() {
+        stopReading(false);
+        loadAllTabsIntoQueue();
+        if (!queue.length) {
+            setStatus("No hay pestañas en la cola.");
+            return;
+        }
+        isQueueReading = true;
+        await playQueue();
+    }
+
+    async function playQueue() {
+        while (isQueueReading && queue.length) {
+            const nextId = queue.shift();
+            const tab = tabs.find((item) => item.id === nextId);
+            updateQueueUI();
+            if (!tab) {
+                continue;
+            }
+            activeTabId = tab.id;
+            renderTabs();
+            syncEditorFromTab();
+            processActiveTab();
+            const startAt = Math.max(0, Number(tab.progress?.nextCharIndex || 0));
+            const completed = await speakTab(tab, startAt);
+            if (!completed) {
+                break;
+            }
+        }
+        isQueueReading = false;
+        if (!window.speechSynthesis.speaking) {
+            setStatus("Lectura terminada.");
+        }
+    }
+
+    function stopReading(updateMessage = true) {
+        isQueueReading = false;
+        currentReadSession += 1;
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+        }
+        utterance = null;
+        if (updateMessage) {
+            setStatus("Lectura detenida.");
+        }
+    }
+
+    async function speakTab(tab, startAt = 0) {
+        if (!("speechSynthesis" in window)) {
+            setStatus("Este navegador no soporta lectura por voz desde la página.");
+            return false;
+        }
+
+        const text = extractTextForSpeech(tab);
+        if (!text.trim()) {
+            setStatus(`"${tab.name}" no tiene contenido para leer.`);
+            return false;
+        }
+
+        const selectedVoice = voices.find((voice) => voice.voiceURI === settings.voiceURI)
+            || voices.find((voice) => voice.lang === settings.language)
+            || voices.find((voice) => voice.lang.startsWith((settings.language || "es").split("-")[0]))
+            || voices[0]
+            || null;
+
+        const chunks = splitTextForSpeech(text, 1800, startAt);
+        const sessionId = ++currentReadSession;
+
+        if (!chunks.length) {
+            setStatus(`"${tab.name}" no tiene contenido legible.`);
+            return false;
+        }
+
+        setStatus(`Preparando lectura de "${tab.name}" en ${chunks.length} bloques.`);
+        if (!tab.progress) {
+            tab.progress = createEmptyProgress(text.length);
+        }
+        tab.progress.totalChars = text.length;
+        tab.progress.updatedAt = new Date().toISOString();
+        saveAppState();
+        updateProgressStatus();
+
+        for (let index = 0; index < chunks.length; index += 1) {
+            const completed = await speakChunk({
+                chunk: chunks[index],
+                chunkIndex: index,
+                totalChunks: chunks.length,
+                tabName: tab.name,
+                selectedVoice,
+                sessionId,
+                tab
+            });
+
+            if (!completed) {
+                saveAppState();
+                updateProgressStatus();
+                return false;
+            }
+        }
+
+        tab.progress.nextCharIndex = tab.progress.totalChars;
+        tab.progress.completed = true;
+        tab.progress.updatedAt = new Date().toISOString();
+        saveAppState();
+        updateProgressStatus();
+        setStatus(`Lectura completada de "${tab.name}".`);
+        return true;
+    }
+
+    function extractTextForSpeech(tab) {
+        if (!tab.renderedHtml) {
+            const html = marked.parse(tab.rawContent || "");
+            tab.renderedHtml = sanitizeRenderedHtml(html);
+        }
+        const container = document.createElement("div");
+        container.innerHTML = tab.renderedHtml;
+        return container.innerText || container.textContent || "";
+    }
+
+    function addCurrentTabToQueue() {
+        const tab = getActiveTab();
+        if (!tab) {
+            return;
+        }
+        queue.push(tab.id);
+        updateQueueUI();
+        saveAppState();
+        setStatus(`"${tab.name}" agregada a la cola.`);
+    }
+
+    function loadAllTabsIntoQueue() {
+        queue = tabs.map((tab) => tab.id);
+        updateQueueUI();
+        saveAppState();
+        setStatus("Todas las pestañas fueron agregadas a la cola.");
+    }
+
+    function clearQueue() {
+        queue = [];
+        updateQueueUI();
+        saveAppState();
+        setStatus("Cola vaciada.");
+    }
+
+    function updateQueueUI() {
+        if (!queue.length) {
+            queueListEl.textContent = "La cola está vacía.";
+            return;
+        }
+
+        queueListEl.innerHTML = "";
+        for (const tabId of queue) {
+            const tab = tabs.find((item) => item.id === tabId);
+            if (!tab) {
+                continue;
+            }
+            const chip = document.createElement("span");
+            chip.textContent = tab.name;
+            queueListEl.appendChild(chip);
+        }
+    }
+
+    async function importFiles(files) {
+        for (const file of files) {
+            try {
+                setStatus(`Importando ${file.name}...`);
+                const imported = await readSupportedFile(file);
+                const tab = createImportedTab(file.name, imported.text);
+                importedFiles.unshift(`${file.name} (${imported.type})`);
+                renderImportedFiles();
+                activeTabId = tab.id;
+                renderTabs();
+                syncEditorFromTab();
+                processActiveTab();
+                saveAppState();
+                setStatus(`Archivo importado: ${file.name}`);
+            } catch (error) {
+                console.error(error);
+                setStatus(`No se pudo importar ${file.name}`);
+            }
+        }
+    }
+
+    function createImportedTab(fileName, text) {
+        tabCounter += 1;
+        const id = `tab-${Date.now()}-${tabCounter}`;
+        const tab = {
+            id,
+            name: fileName,
+            rawContent: text,
+            renderedHtml: "",
+            progress: createEmptyProgress()
+        };
+        tabs.push(tab);
+        return tab;
+    }
+
+    function renderImportedFiles() {
+        if (!importedFiles.length) {
+            importedFilesEl.textContent = "";
+            return;
+        }
+        importedFilesEl.innerHTML = "";
+        importedFiles.slice(0, 10).forEach((label) => {
+            const item = document.createElement("span");
+            item.textContent = label;
+            importedFilesEl.appendChild(item);
+        });
+    }
+
+    async function readSupportedFile(file) {
+        const extension = file.name.split(".").pop().toLowerCase();
+        if (extension === "md" || extension === "markdown" || extension === "txt") {
+            return {
+                type: extension.toUpperCase(),
+                text: await file.text()
+            };
+        }
+        if (extension === "pdf") {
+            return {
+                type: "PDF",
+                text: await extractPdfText(file)
+            };
+        }
+        if (extension === "epub") {
+            return {
+                type: "EPUB",
+                text: await extractEpubText(file)
+            };
+        }
+        throw new Error("Formato no soportado");
+    }
+
+    async function extractPdfText(file) {
+        const pdfjsLib = await loadPdfJs();
+        const buffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+        const pages = [];
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            setStatus(`Leyendo PDF: página ${pageNumber} de ${pdf.numPages}...`);
+            const page = await pdf.getPage(pageNumber);
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map((item) => item.str).join(" ");
+            pages.push(pageText);
+            await nextFrame();
+        }
+        return pages.join("\n\n");
+    }
+
+    async function extractEpubText(file) {
+        const epubFactory = await loadEpubJs();
+        const arrayBuffer = await file.arrayBuffer();
+        const book = epubFactory(arrayBuffer);
+        await book.ready;
+        const sections = [];
+        const items = book.spine.spineItems || [];
+        for (let index = 0; index < items.length; index += 1) {
+            const section = items[index];
+            setStatus(`Leyendo EPUB: sección ${index + 1} de ${items.length}...`);
+            const sectionText = await readEpubSection(book, section);
+            if (sectionText.trim()) {
+                sections.push(sectionText.trim());
+            }
+            await nextFrame();
+        }
+        return sections.join("\n\n");
+    }
+
+    async function readEpubSection(book, section) {
+        const loaded = await section.load(book.load.bind(book));
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(loaded, "text/html");
+        section.unload();
+        return doc.body ? doc.body.innerText : "";
+    }
+
+    function refreshVoices() {
+        voices = window.speechSynthesis.getVoices().sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+        loadVoiceSettings();
+        populateLanguageOptions();
+        populateVoiceOptions();
+    }
+
+    function populateLanguageOptions() {
+        const langs = Array.from(new Set(voices.map((voice) => voice.lang))).sort();
+        if (!langs.length) {
+            languageSelect.innerHTML = "<option value='es-ES'>es-ES</option>";
+            return;
+        }
+
+        if (!langs.includes(settings.language)) {
+            settings.language = langs.find((lang) => lang.startsWith("es")) || langs[0];
+        }
+
+        languageSelect.innerHTML = "";
+        for (const lang of langs) {
+            const option = document.createElement("option");
+            option.value = lang;
+            option.textContent = lang;
+            option.selected = lang === settings.language;
+            languageSelect.appendChild(option);
+        }
+    }
+
+    function populateVoiceOptions() {
+        const filtered = voices.filter((voice) => voice.lang === settings.language);
+        const available = filtered.length ? filtered : voices;
+        voiceSelect.innerHTML = "";
+
+        for (const voice of available) {
+            const option = document.createElement("option");
+            option.value = voice.voiceURI;
+            option.textContent = `${voice.name} (${voice.lang})${voice.default ? " - predeterminada" : ""}`;
+            option.selected = voice.voiceURI === settings.voiceURI;
+            voiceSelect.appendChild(option);
+        }
+
+        if (!available.some((voice) => voice.voiceURI === settings.voiceURI) && available[0]) {
+            settings.voiceURI = available[0].voiceURI;
+            voiceSelect.value = settings.voiceURI;
+        }
+    }
+
+    function loadVoiceSettings() {
+        const saved = JSON.parse(localStorage.getItem("lector-voice-settings") || "null");
+        if (!saved) {
+            return;
+        }
+        settings.language = saved.language || settings.language;
+        settings.voiceURI = saved.voiceURI || settings.voiceURI;
+        settings.rate = Number(saved.rate ?? settings.rate);
+        settings.pitch = Number(saved.pitch ?? settings.pitch);
+        settings.volume = Number(saved.volume ?? settings.volume);
+        rateRange.value = String(settings.rate);
+        pitchRange.value = String(settings.pitch);
+        volumeRange.value = String(settings.volume);
+        updateRangeValues();
+    }
+
+    function persistVoiceSettings() {
+        localStorage.setItem("lector-voice-settings", JSON.stringify(settings));
+    }
+
+    function updateRangeValues() {
+        rateValue.textContent = Number(rateRange.value).toFixed(1);
+        pitchValue.textContent = Number(pitchRange.value).toFixed(1);
+        volumeValue.textContent = Number(volumeRange.value).toFixed(1);
+    }
+
+    function splitTextForSpeech(text, maxLength = 1800, startAt = 0) {
+        const normalized = text.replace(/\s+/g, " ").trim();
+        if (!normalized) {
+            return [];
+        }
+
+        const sliced = normalized.slice(Math.max(0, startAt));
+        const baseOffset = normalized.length - sliced.length;
+        const sentences = sliced.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [sliced];
+        const chunks = [];
+        let current = "";
+        let currentStart = baseOffset;
+        let cursor = baseOffset;
+
+        for (const sentence of sentences) {
+            const piece = sentence.trim();
+            if (!piece) {
+                continue;
+            }
+            const sentenceStart = cursor;
+            cursor += sentence.length + 1;
+
+            if (piece.length > maxLength) {
+                if (current) {
+                    chunks.push({
+                        text: current.trim(),
+                        start: currentStart,
+                        end: currentStart + current.trim().length
+                    });
+                    current = "";
+                }
+
+                for (let start = 0; start < piece.length; start += maxLength) {
+                    const partial = piece.slice(start, start + maxLength).trim();
+                    chunks.push({
+                        text: partial,
+                        start: sentenceStart + start,
+                        end: sentenceStart + start + partial.length
+                    });
+                }
+                continue;
+            }
+
+            const candidate = current ? `${current} ${piece}` : piece;
+            if (candidate.length > maxLength) {
+                chunks.push({
+                    text: current.trim(),
+                    start: currentStart,
+                    end: currentStart + current.trim().length
+                });
+                current = piece;
+                currentStart = sentenceStart;
+            } else {
+                if (!current) {
+                    currentStart = sentenceStart;
+                }
+                current = candidate;
+            }
+        }
+
+        if (current.trim()) {
+            chunks.push({
+                text: current.trim(),
+                start: currentStart,
+                end: currentStart + current.trim().length
+            });
+        }
+
+        return chunks;
+    }
+
+    function speakChunk({ chunk, chunkIndex, totalChunks, tabName, selectedVoice, sessionId, tab }) {
+        return new Promise((resolve) => {
+            if (sessionId !== currentReadSession) {
+                resolve(false);
+                return;
+            }
+
+            utterance = new SpeechSynthesisUtterance(chunk.text);
+            utterance.lang = selectedVoice ? selectedVoice.lang : (settings.language || "es-ES");
+            utterance.rate = settings.rate;
+            utterance.pitch = settings.pitch;
+            utterance.volume = settings.volume;
+
+            if (selectedVoice) {
+                utterance.voice = selectedVoice;
+            }
+
+            utterance.onstart = () => {
+                tab.progress.nextCharIndex = chunk.start;
+                tab.progress.completed = false;
+                tab.progress.updatedAt = new Date().toISOString();
+                saveAppState();
+                updateProgressStatus();
+                setStatus(`Leyendo "${tabName}" bloque ${chunkIndex + 1} de ${totalChunks}${selectedVoice ? ` con ${selectedVoice.name}` : ""}.`);
+            };
+
+            utterance.onend = () => {
+                tab.progress.nextCharIndex = chunk.end;
+                tab.progress.completed = false;
+                tab.progress.updatedAt = new Date().toISOString();
+                saveAppState();
+                updateProgressStatus();
+                utterance = null;
+                resolve(true);
+            };
+
+            utterance.onerror = (event) => {
+                utterance = null;
+                const reason = event && event.error ? ` (${event.error})` : "";
+                setStatus(`No se pudo completar la lectura de "${tabName}"${reason}.`);
+                resolve(false);
+            };
+
+            window.speechSynthesis.speak(utterance);
+        });
+    }
+
+    function createEmptyProgress(totalChars = 0) {
+        return {
+            nextCharIndex: 0,
+            totalChars,
+            completed: false,
+            updatedAt: null
+        };
+    }
+
+    function extractPlainTextFromHtml(html) {
+        const container = document.createElement("div");
+        container.innerHTML = html;
+        return container.innerText || container.textContent || "";
+    }
+
+    function updateProgressStatus() {
+        const tab = getActiveTab();
+        if (!tab || !tab.progress || !tab.progress.totalChars) {
+            progressStatusEl.textContent = "Sin progreso guardado.";
+            return;
+        }
+
+        const total = Math.max(1, tab.progress.totalChars);
+        const current = Math.min(total, Math.max(0, Number(tab.progress.nextCharIndex || 0)));
+        const percent = Math.round((current / total) * 100);
+        const lastUpdate = tab.progress.updatedAt ? new Date(tab.progress.updatedAt).toLocaleString() : "sin registro";
+        progressStatusEl.textContent = `Progreso guardado: ${percent}% (${current}/${total} caracteres). Última posición: ${lastUpdate}.`;
+    }
+
+    function saveAppState() {
+        const state = {
+            version: 2,
+            tabs,
+            activeTabId,
+            queue,
+            importedFiles,
+            tabCounter
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function restoreAppState() {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (!saved || !Array.isArray(saved.tabs) || !saved.tabs.length) {
+            createTab("Pestaña 1");
+            return;
+        }
+
+        tabs.length = 0;
+        for (const tab of saved.tabs) {
+            tabs.push({
+                id: tab.id,
+                name: tab.name || "Pestaña",
+                rawContent: tab.rawContent || "",
+                renderedHtml: tab.renderedHtml || "",
+                progress: tab.progress || createEmptyProgress()
+            });
+        }
+
+        activeTabId = saved.activeTabId && tabs.some((tab) => tab.id === saved.activeTabId)
+            ? saved.activeTabId
+            : tabs[0].id;
+        queue = Array.isArray(saved.queue) ? saved.queue.filter((id) => tabs.some((tab) => tab.id === id)) : [];
+        importedFiles = Array.isArray(saved.importedFiles) ? saved.importedFiles : [];
+        tabCounter = Number(saved.tabCounter || tabs.length);
+    }
+
+    async function loadPdfJs() {
+        if (!pdfjsLibPromise) {
+            pdfjsLibPromise = import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs")
+                .then((module) => {
+                    module.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+                    return module;
+                })
+                .catch((error) => {
+                    pdfjsLibPromise = null;
+                    throw error;
+                });
+        }
+        return pdfjsLibPromise;
+    }
+
+    async function loadEpubJs() {
+        if (globalThis.ePub) {
+            return globalThis.ePub;
+        }
+        if (!epubLoaderPromise) {
+            epubLoaderPromise = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js";
+                script.onload = () => resolve(globalThis.ePub);
+                script.onerror = () => {
+                    epubLoaderPromise = null;
+                    reject(new Error("No se pudo cargar EPUB.js"));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return epubLoaderPromise;
+    }
+
+    function nextFrame() {
+        return new Promise((resolve) => {
+            window.setTimeout(resolve, 0);
+        });
+    }
+
+    function escapeHtml(value) {
+        return value
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#39;");
+    }
+</script>
+</body>
+</html>
